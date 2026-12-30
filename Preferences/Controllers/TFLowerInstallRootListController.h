@@ -1,7 +1,8 @@
 #import <Preferences/PSListController.h>
 #import <Preferences/PSSpecifier.h>
+#import <UIKit/UIKit.h>
 
-@interface TFLowerInstallRootListController : PSListController {
-	NSMutableArray *_savedSpecifiers;
-}
+#import "../../Shared/TFLowerInstallSettings.h"
+
+@interface TFLowerInstallRootListController : PSListController
 @end

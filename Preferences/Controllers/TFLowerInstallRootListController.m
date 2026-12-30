@@ -1,142 +1,88 @@
-#import <Foundation/Foundation.h>
-#import <roothide.h>
-#import <spawn.h>
-
 #import "TFLowerInstallRootListController.h"
 
-#define PREF_DOMAIN @"moe.waru.tflowerinstall"
-#define PREF_PATH jbroot(@"/Library/MobileSubstrate/DynamicLibraries/TFLowerInstallPrefs.plist")
+static NSString *const TFLowerInstallInstallGroupID = @"installGroup";
 
-extern char **environ;
-
-@implementation TFLowerInstallRootListController
+@implementation TFLowerInstallRootListController {
+	NSArray<PSSpecifier *> *_installSpecifiers;
+}
 
 - (NSArray *)specifiers {
-	if (!_specifiers) {
-		_specifiers = [self loadSpecifiersFromPlistName:@"Root" target:self];
-		_savedSpecifiers = [_specifiers mutableCopy];
+	if (_specifiers) return _specifiers;
+
+	NSMutableArray *specifiers = [self loadSpecifiersFromPlistName:@"Root" target:self];
+	NSUInteger start = [specifiers indexOfObjectPassingTest:^BOOL(PSSpecifier *specifier, NSUInteger index, BOOL *stop) {
+		return [specifier.identifier isEqualToString:TFLowerInstallInstallGroupID];
+	}];
+
+	if (start != NSNotFound) {
+		NSRange range = NSMakeRange(start, specifiers.count - start);
+		_installSpecifiers = [specifiers subarrayWithRange:range];
+		if (![self isTweakEnabled]) [specifiers removeObjectsInRange:range];
 	}
+
+	_specifiers = specifiers;
+
 	return _specifiers;
 }
 
-- (void)viewDidLoad {
-	[super viewDidLoad];
+- (void)viewWillDisappear:(BOOL)animated {
+	// The version row only saves once it stops editing.
+	[self.view endEditing:YES];
 
-	UIBarButtonItem *applyButton = [[UIBarButtonItem alloc] initWithTitle:@"Apply"
-																	style:UIBarButtonItemStylePlain
-																   target:self
-																   action:@selector(applySettings)];
-	self.navigationItem.rightBarButtonItem = applyButton;
+	[super viewWillDisappear:animated];
 }
 
-- (void)viewWillAppear:(BOOL)animated {
-	[super viewWillAppear:animated];
-	[self updateVisibility];
-}
-
-- (PSSpecifier *)savedSpecifierForID:(NSString *)identifier {
-	for (PSSpecifier *spec in _savedSpecifiers) {
-		if ([[spec propertyForKey:@"id"] isEqualToString:identifier]) {
-			return spec;
-		}
-	}
-	return nil;
-}
-
-- (BOOL)specifierExistsInCurrent:(NSString *)identifier {
-	for (PSSpecifier *spec in [self specifiers]) {
-		if ([[spec propertyForKey:@"id"] isEqualToString:identifier]) {
-			return YES;
-		}
-	}
-	return NO;
-}
-
-- (void)updateVisibility {
-	NSUserDefaults *defaults = [[NSUserDefaults alloc] initWithSuiteName:PREF_DOMAIN];
-	BOOL enabled = [defaults boolForKey:@"enabled"];
-
-	PSSpecifier *forceInstallSpec = [self savedSpecifierForID:@"forceInstall"];
-	PSSpecifier *iosVersionSpec = [self savedSpecifierForID:@"iOSVersion"];
-
-	if (enabled) {
-		if (forceInstallSpec && ![self specifierExistsInCurrent:@"forceInstall"]) {
-			[self insertSpecifier:forceInstallSpec afterSpecifierID:@"enabled" animated:YES];
-		}
-		if (iosVersionSpec && ![self specifierExistsInCurrent:@"iOSVersion"]) {
-			[self insertSpecifier:iosVersionSpec afterSpecifierID:@"forceInstall" animated:YES];
-		}
-	} else {
-		if ([self specifierExistsInCurrent:@"iOSVersion"]) {
-			[self removeSpecifier:iosVersionSpec animated:YES];
-		}
-		if ([self specifierExistsInCurrent:@"forceInstall"]) {
-			[self removeSpecifier:forceInstallSpec animated:YES];
-		}
-	}
+- (id)readPreferenceValue:(PSSpecifier *)specifier {
+	return [TFLowerInstallSettings valueForKey:[specifier propertyForKey:@"key"]] ?: [specifier propertyForKey:@"default"];
 }
 
 - (void)setPreferenceValue:(id)value specifier:(PSSpecifier *)specifier {
-	[super setPreferenceValue:value specifier:specifier];
-
 	NSString *key = [specifier propertyForKey:@"key"];
-	if ([key isEqualToString:@"enabled"]) {
-		[self updateVisibility];
-	}
-}
 
-- (void)applySettings {
-	// Dismiss keyboard
-	for (UIWindow *window in [UIApplication sharedApplication].windows) {
-		if (window.isKeyWindow) {
-			[window endEditing:YES];
-			break;
+	if ([key isEqualToString:TFLowerInstallVersionKey]) {
+		value = [value stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] ?: @"";
+
+		if ([value length] && ![TFLowerInstallSettings isValidVersion:value]) {
+			[self showAlertWithTitle:@"Invalid iOS Version" message:@"Enter a version like 18.0, or leave it blank."];
+			[self reloadSpecifier:specifier];
+			return;
 		}
 	}
 
-	// Read current values
-	NSUserDefaults *defaults = [[NSUserDefaults alloc] initWithSuiteName:PREF_DOMAIN];
-	BOOL enabled = [defaults boolForKey:@"enabled"];
-	BOOL forceInstall = [defaults boolForKey:@"forceInstall"];
-	NSString *iOSVersion = [defaults stringForKey:@"iOSVersion"];
-
-	if (enabled && (!iOSVersion || [iOSVersion length] == 0)) {
-		[defaults setBool:NO forKey:@"enabled"];
-		enabled = NO;
-		[self updateVisibility];
+	if (![TFLowerInstallSettings saveValue:value forKey:key]) {
+		[self showAlertWithTitle:@"Couldn't Save Settings" message:@"Reinstall TFLowerInstall and try again."];
+		[self reloadSpecifier:specifier];
+		return;
 	}
 
-	// Mirror the settings into the jailbreak root so injected sandboxed apps can read them.
-	NSMutableDictionary *prefs = [NSMutableDictionary dictionaryWithDictionary:@{
-		@"enabled": @(enabled),
-		@"forceInstall": @(forceInstall),
-	}];
+	if ([key isEqualToString:TFLowerInstallEnabledKey]) [self updateInstallSpecifiers];
+}
 
-	if (iOSVersion) {
-		prefs[@"iOSVersion"] = iOSVersion;
+- (BOOL)isTweakEnabled {
+	return [[TFLowerInstallSettings valueForKey:TFLowerInstallEnabledKey] boolValue];
+}
+
+- (void)updateInstallSpecifiers {
+	BOOL enabled = [self isTweakEnabled];
+	BOOL visible = [self specifierForID:TFLowerInstallInstallGroupID] != nil;
+	if (enabled == visible) return;
+
+	if (enabled) {
+		[self insertContiguousSpecifiers:_installSpecifiers afterSpecifierID:TFLowerInstallEnabledKey animated:YES];
+	} else {
+		[self removeContiguousSpecifiers:_installSpecifiers animated:YES];
 	}
+}
 
-	NSString *prefsPath = PREF_PATH;
-	[[NSFileManager defaultManager] createDirectoryAtPath:[prefsPath stringByDeletingLastPathComponent]
-							  withIntermediateDirectories:YES
-											   attributes:nil
-													error:nil];
-	// The packaged mirror is owned by mobile. Write in place because an atomic
-	// replacement would require write access to the root-owned parent directory.
-	BOOL wrotePreferences = [prefs writeToFile:prefsPath atomically:NO];
-	NSLog(@"[TFLowerInstall] Wrote preference mirror to %@: result=%d", prefsPath, wrotePreferences);
+- (void)showAlertWithTitle:(NSString *)title message:(NSString *)message {
+	UIAlertController *alert = [UIAlertController alertControllerWithTitle:[self localizedString:title] message:[self localizedString:message] preferredStyle:UIAlertControllerStyleAlert];
+	[alert addAction:[UIAlertAction actionWithTitle:[self localizedString:@"OK"] style:UIAlertActionStyleDefault handler:nil]];
 
-	// Kill TestFlight and installd so they pick up new prefs on next launch
-	pid_t pid;
-	const char *killall = jbroot("/usr/bin/killall");
+	[self presentViewController:alert animated:YES completion:nil];
+}
 
-	char *argv_tf[] = {(char *)killall, "-9", "TestFlight", NULL};
-	int testFlightSpawnResult = posix_spawn(&pid, killall, NULL, NULL, argv_tf, environ);
-	NSLog(@"[TFLowerInstall] Restart TestFlight using %s: posix_spawn=%d", killall, testFlightSpawnResult);
-
-	char *argv_installd[] = {(char *)killall, "-9", "installd", NULL};
-	int installdSpawnResult = posix_spawn(&pid, killall, NULL, NULL, argv_installd, environ);
-	NSLog(@"[TFLowerInstall] Restart installd using %s: posix_spawn=%d", killall, installdSpawnResult);
+- (NSString *)localizedString:(NSString *)string {
+	return [[NSBundle bundleForClass:self.class] localizedStringForKey:string value:nil table:@"Root"];
 }
 
 @end

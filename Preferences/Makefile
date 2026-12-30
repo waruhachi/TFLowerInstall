@@ -1,7 +1,12 @@
 BUNDLE_NAME = TFLowerInstallPreferences
 
-$(BUNDLE_NAME)_FILES = $(wildcard Controllers/*.m)
-$(BUNDLE_NAME)_CFLAGS = -fobjc-arc -w
+$(BUNDLE_NAME)_FILES = $(wildcard Controllers/*.m) $(wildcard ../Shared/*.m)
+$(BUNDLE_NAME)_CFLAGS = -fobjc-arc
+
+ifeq ($(THEOS_PACKAGE_SCHEME),)
+$(BUNDLE_NAME)_CFLAGS += -fno-ptrauth-objc-class-ro
+endif
+
 $(BUNDLE_NAME)_FRAMEWORKS = UIKit
 $(BUNDLE_NAME)_PRIVATE_FRAMEWORKS = Preferences
 $(BUNDLE_NAME)_INSTALL_PATH = /Library/PreferenceBundles

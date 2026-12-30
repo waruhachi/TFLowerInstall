@@ -1,0 +1,16 @@
+#!/bin/sh
+
+case "$0" in
+	*/var/lib/dpkg/info/*) JBROOT="${0%/var/lib/dpkg/info/*}" ;;
+	*/Library/dpkg/info/*) JBROOT="${0%/Library/dpkg/info/*}" ;;
+	*) exit 0 ;;
+esac
+
+case "$1" in
+	remove|purge)
+		rm -rf "$JBROOT/Library/Application Support/TFLowerInstall"
+		killall installd TestFlight 2>/dev/null
+		;;
+esac
+
+exit 0

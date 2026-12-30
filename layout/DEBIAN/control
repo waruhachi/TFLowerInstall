@@ -1,9 +1,9 @@
 Package: moe.waru.tflowerinstall
 Name: TFLowerInstall
-Version: 1.0.3
+Version: 1.1.0
 Architecture: iphoneos-arm
-Description: Bypass TestFlight OS version requirement checks to install builds targeting newer iOS versions.
+Description: Install TestFlight builds that need a newer iOS version.
 Maintainer: waruhachi
 Author: Little 34306
 Section: Tweaks
-Depends: mobilesubstrate
+Depends: firmware (>= 14.0), mobilesubstrate (>= 0.9.5000), preferenceloader

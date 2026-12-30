@@ -1,0 +1,32 @@
+/* Switch that turns the tweak on */
+"Enabled" = "Enabled";
+
+/* Text under the Enabled switch. TestFlight is Apple's app; don't translate its name */
+"Lets TestFlight offer builds that need a newer iOS. Reopen TestFlight after changing this." = "Lets TestFlight offer builds that need a newer iOS. Reopen TestFlight after changing this.";
+
+/* Switch that skips the minimum iOS version check during installation */
+"Force Install" = "Force Install";
+
+/* Text field for the iOS version to report during installation */
+"iOS Version" = "iOS Version";
+
+/* Placeholder in the empty iOS Version field: any version is accepted */
+"Any" = "Any";
+
+/* Text under the Force Install switch and the iOS Version field */
+"Force Install lets iOS install those builds. Leave the version blank to accept any. Apps can crash if they need features your iOS version doesn't have." = "Force Install lets iOS install those builds. Leave the version blank to accept any. Apps can crash if they need features your iOS version doesn't have.";
+
+/* Alert title when the typed version isn't a version number */
+"Invalid iOS Version" = "Invalid iOS Version";
+
+/* Alert message when the typed version isn't a version number */
+"Enter a version like 18.0, or leave it blank." = "Enter a version like 18.0, or leave it blank.";
+
+/* Alert title when a changed setting could not be written */
+"Couldn't Save Settings" = "Couldn't Save Settings";
+
+/* Alert message when a changed setting could not be written */
+"Reinstall TFLowerInstall and try again." = "Reinstall TFLowerInstall and try again.";
+
+/* Button that closes an alert */
+"OK" = "OK";

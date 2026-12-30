@@ -1,0 +1,36 @@
+#!/bin/sh
+
+# dpkg runs this from its database in the jailbreak's root: empty on rootful,
+# /var/jb on rootless, a random path on roothide.
+case "$0" in
+	*/var/lib/dpkg/info/*) JBROOT="${0%/var/lib/dpkg/info/*}" ;;
+	*/Library/dpkg/info/*) JBROOT="${0%/Library/dpkg/info/*}" ;;
+	*) echo "TFLowerInstall: Couldn't tell where the jailbreak is installed from $0." >&2; exit 1 ;;
+esac
+
+[ "$1" = "configure" ] || exit 0
+
+SUPPORT="$JBROOT/Library/Application Support/TFLowerInstall"
+SETTINGS="$SUPPORT/Settings.plist"
+
+mkdir -p "$SUPPORT" || exit 1
+
+# Versions before 1.1.0 kept what was chosen in Settings here.
+if [ ! -e "$SETTINGS" ]; then
+	for old in "$JBROOT/var/mobile/Library/Preferences/moe.waru.tflowerinstall.plist" /var/mobile/Library/Preferences/moe.waru.tflowerinstall.plist; do
+		if [ -f "$old" ]; then
+			cp "$old" "$SETTINGS"
+			break
+		fi
+	done
+fi
+
+# Settings runs as mobile and has to write here; installd and TestFlight only read.
+chown -R mobile:mobile "$SUPPORT" || exit 1
+chmod 755 "$SUPPORT" || exit 1
+[ ! -e "$SETTINGS" ] || chmod 644 "$SETTINGS"
+
+# launchd starts installd again, with the tweak loaded, when it's next needed.
+killall installd TestFlight 2>/dev/null
+
+exit 0
